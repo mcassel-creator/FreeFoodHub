@@ -1,0 +1,842 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Free Food Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0f0f1a;
+    --surface: #1a1a2e;
+    --surface2: #16213e;
+    --accent: #e94560;
+    --accent2: #0f3460;
+    --text: #eaeaea;
+    --muted: #888;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; min-height: 100vh; }
+
+  header {
+    background: linear-gradient(135deg, #e94560 0%, #0f3460 100%);
+    padding: 32px 24px 24px;
+    text-align: center;
+  }
+  header h1 { font-size: 2.4rem; font-weight: 900; letter-spacing: -1px; }
+  header p { opacity: 0.85; margin-top: 6px; font-size: 1rem; }
+
+  .container { max-width: 1200px; margin: 0 auto; padding: 24px 16px; }
+
+  /* Stat cards */
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; margin-bottom: 24px; }
+  .stat-card {
+    background: var(--surface);
+    border-radius: var(--radius);
+    padding: 20px 16px;
+    text-align: center;
+    border: 1px solid rgba(255,255,255,0.06);
+    transition: transform .15s;
+  }
+  .stat-card:hover { transform: translateY(-3px); }
+  .stat-card .emoji { font-size: 2rem; }
+  .stat-card .num { font-size: 2rem; font-weight: 900; color: var(--accent); line-height: 1.1; margin-top: 6px; }
+  .stat-card .label { font-size: .78rem; color: var(--muted); margin-top: 4px; text-transform: uppercase; letter-spacing: .5px; }
+
+  /* Filters */
+  .filters-section { background: var(--surface); border-radius: var(--radius); padding: 20px; margin-bottom: 24px; border: 1px solid rgba(255,255,255,0.06); }
+  .filters-section h3 { font-size: .85rem; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 14px; }
+  .filter-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .filter-row:last-child { margin-bottom: 0; }
+  .chip {
+    background: var(--surface2);
+    border: 1.5px solid rgba(255,255,255,0.1);
+    color: var(--text);
+    padding: 6px 14px;
+    border-radius: 999px;
+    font-size: .85rem;
+    cursor: pointer;
+    transition: all .15s;
+    user-select: none;
+    white-space: nowrap;
+  }
+  .chip:hover { border-color: var(--accent); color: var(--accent); }
+  .chip.active { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .chip.floor-chip.active { background: #0f3460; border-color: #4a8fe8; }
+
+  /* Search */
+  .search-bar { display: flex; gap: 10px; margin-bottom: 24px; }
+  .search-bar input {
+    flex: 1;
+    background: var(--surface);
+    border: 1.5px solid rgba(255,255,255,0.1);
+    color: var(--text);
+    padding: 10px 16px;
+    border-radius: 999px;
+    font-size: .95rem;
+    outline: none;
+    transition: border-color .15s;
+  }
+  .search-bar input:focus { border-color: var(--accent); }
+  .search-bar input::placeholder { color: var(--muted); }
+
+  /* Time filter */
+  .time-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+
+  /* Charts grid */
+  .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-bottom: 24px; }
+  @media (max-width: 700px) { .charts { grid-template-columns: 1fr; } }
+  .chart-card {
+    background: var(--surface);
+    border-radius: var(--radius);
+    padding: 20px;
+    border: 1px solid rgba(255,255,255,0.06);
+  }
+  .chart-card h3 { font-size: .9rem; color: var(--muted); text-transform: uppercase; letter-spacing: .8px; margin-bottom: 16px; }
+  .chart-wrap { position: relative; height: 220px; }
+
+  /* Feed */
+  .feed-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+  .feed-header h2 { font-size: 1.1rem; font-weight: 700; }
+  .result-count { font-size: .85rem; color: var(--muted); }
+  .feed { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+  .food-card {
+    background: var(--surface);
+    border-radius: var(--radius);
+    padding: 16px;
+    border: 1px solid rgba(255,255,255,0.06);
+    transition: transform .15s, border-color .15s;
+    cursor: default;
+  }
+  .food-card:hover { transform: translateY(-2px); border-color: rgba(233,69,96,0.4); }
+  .food-card .top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px; }
+  .food-card .cat-badge {
+    font-size: .72rem;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-weight: 600;
+    letter-spacing: .3px;
+  }
+  .food-card .floor-badge {
+    font-size: .75rem;
+    background: rgba(15,52,96,0.7);
+    border: 1px solid #4a8fe8;
+    color: #4a8fe8;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-weight: 700;
+  }
+  .food-card .offering { font-size: .92rem; line-height: 1.4; margin-bottom: 8px; }
+  .food-card .meta { font-size: .78rem; color: var(--muted); }
+
+  .no-results { text-align: center; padding: 60px 20px; color: var(--muted); font-size: 1.1rem; }
+
+  /* Sort bar */
+  .sort-bar { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+  .sort-bar label { font-size: .82rem; color: var(--muted); }
+  .sort-bar select {
+    background: var(--surface);
+    border: 1.5px solid rgba(255,255,255,0.12);
+    color: var(--text);
+    padding: 6px 12px;
+    border-radius: 8px;
+    font-size: .85rem;
+    outline: none;
+    cursor: pointer;
+  }
+
+  .clear-btn {
+    background: transparent;
+    border: 1.5px solid rgba(255,255,255,0.15);
+    color: var(--muted);
+    padding: 6px 14px;
+    border-radius: 999px;
+    font-size: .8rem;
+    cursor: pointer;
+    transition: all .15s;
+  }
+  .clear-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* Best Days section */
+  .best-days {
+    background: var(--surface);
+    border-radius: var(--radius);
+    padding: 22px;
+    margin-bottom: 24px;
+    border: 1px solid rgba(255,255,255,0.06);
+  }
+  .best-days-header { display: flex; align-items: baseline; gap: 12px; margin-bottom: 18px; }
+  .best-days-header h2 { font-size: 1.1rem; font-weight: 700; }
+  .best-days-header span { font-size: .8rem; color: var(--muted); }
+  .day-bars { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+  @media (max-width: 600px) { .day-bars { grid-template-columns: repeat(3, 1fr); } }
+  .day-bar-wrap {
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    cursor: default;
+  }
+  .day-bar-track {
+    width: 100%; height: 80px;
+    background: rgba(255,255,255,0.05);
+    border-radius: 8px;
+    position: relative;
+    overflow: hidden;
+    display: flex; align-items: flex-end;
+  }
+  .day-bar-fill {
+    width: 100%;
+    border-radius: 8px;
+    transition: height .5s cubic-bezier(.4,0,.2,1);
+  }
+  .day-name { font-size: .85rem; font-weight: 700; color: var(--text); }
+  .day-count { font-size: .75rem; color: var(--muted); }
+  .day-crown { font-size: 1rem; line-height: 1; min-height: 1rem; }
+  .day-insight {
+    margin-top: 16px;
+    background: rgba(233,69,96,0.08);
+    border: 1px solid rgba(233,69,96,0.2);
+    border-radius: 10px;
+    padding: 12px 16px;
+    font-size: .88rem;
+    line-height: 1.5;
+    color: var(--text);
+  }
+  .day-insight strong { color: var(--accent); }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🍕 Free Food Dashboard</h1>
+  <p>Track every delicious drop across the building</p>
+</header>
+
+<div class="container">
+  <!-- Stats -->
+  <div class="stats" id="stats"></div>
+
+  <!-- Best Days -->
+  <div class="best-days">
+    <div class="best-days-header">
+      <h2>📅 Best Days to Come In</h2>
+      <span>based on all-time data</span>
+    </div>
+    <div class="day-bars" id="day-bars"></div>
+    <div class="day-insight" id="day-insight"></div>
+  </div>
+
+  <!-- Filters -->
+  <div class="filters-section">
+    <h3>Filter by Category</h3>
+    <div class="filter-row" id="cat-chips"></div>
+    <h3 style="margin-top:14px">Filter by Floor</h3>
+    <div class="filter-row" id="floor-chips"></div>
+    <h3 style="margin-top:14px">Time of Day</h3>
+    <div class="filter-row" id="time-chips"></div>
+    <h3 style="margin-top:14px">Month</h3>
+    <div class="filter-row" id="month-chips"></div>
+  </div>
+
+  <!-- Search + Sort -->
+  <div class="search-bar">
+    <input type="text" id="search" placeholder="Search offerings... (e.g. tacos, bagels, bibibop)">
+    <button class="clear-btn" onclick="clearAll()">Clear All</button>
+  </div>
+  <div class="sort-bar">
+    <label>Sort by:</label>
+    <select id="sort-select" onchange="render()">
+      <option value="newest">Newest First</option>
+      <option value="oldest">Oldest First</option>
+      <option value="floor">Floor</option>
+      <option value="category">Category</option>
+    </select>
+  </div>
+
+  <!-- Charts -->
+  <div class="charts">
+    <div class="chart-card">
+      <h3>By Category</h3>
+      <div class="chart-wrap"><canvas id="catChart"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <h3>Activity by Floor</h3>
+      <div class="chart-wrap"><canvas id="floorChart"></canvas></div>
+    </div>
+    <div class="chart-card" style="grid-column: 1 / -1;">
+      <h3>Free Food Over Time</h3>
+      <div class="chart-wrap" style="height:180px"><canvas id="timeChart"></canvas></div>
+    </div>
+  </div>
+
+  <!-- Feed -->
+  <div class="feed-header">
+    <h2>Food Feed</h2>
+    <span class="result-count" id="result-count"></span>
+  </div>
+  <div class="feed" id="feed"></div>
+  <div class="no-results" id="no-results" style="display:none">😢 No food found matching your filters</div>
+</div>
+
+<script>
+const RAW = [
+  ["8/5/2025 14:00","7","leftover tazikis","Mediterranean"],
+  ["8/5/2025 14:43","7","last call for tazikis on 7! SO much left. take some home :)","Mediterranean"],
+  ["8/6/2025 10:05","9","Einstein bagels, fruit and parfaits","Breakfast"],
+  ["8/6/2025 10:08","7","Burritos from Mornings","Breakfast"],
+  ["8/6/2025 13:12","9","Quesa taco bar!","Mexican"],
+  ["8/6/2025 13:34","7","taco bar! lots of queso left too :)","Mexican"],
+  ["8/7/2025 10:05","9","Wild Eggs- breakfast bar!","Breakfast"],
+  ["8/7/2025 10:10","7","acai bowls, chia bowls and toppings (in employee fridge)","Breakfast"],
+  ["8/7/2025 11:56","13","Morning's breakfast!","Breakfast"],
+  ["8/7/2025 12:49","25","salads from Sweetgreen","Other"],
+  ["8/7/2025 13:11","9","extra subito sammies and salad!","Sandwiches and Deli"],
+  ["8/7/2025 14:29","7","Piada- salad, wraps, cheese and pepperoni sticks","Italian"],
+  ["8/8/2025 13:58","7","Subito sandwiches, salads and cookies","Sandwiches and Deli"],
+  ["8/13/2025 12:39","47","Indy fresh pasta bar","Italian"],
+  ["8/13/2025 13:27","7","Mediterranean food from Garbanzo - pitas, hummus, rice, lamb, falafel, chicken","Mediterranean"],
+  ["8/18/2025 13:20","9","Verde taco bar- no proteins left","Mexican"],
+  ["8/19/2025 13:05","9","Pita bar- very little remaining","Mediterranean"],
+  ["8/20/2025 11:29","9","Patachou avocado toast, fruit, lemon poppyseed bread and banana chocolate bread, yogurt","Breakfast"],
+  ["8/20/2025 13:38","12","Long's yeast donuts","Desserts and Sweets"],
+  ["8/20/2025 14:03","7","bibibop!","Asian"],
+  ["8/20/2025 15:23","9","Garden table sandwiches, salad and crudite","Sandwiches and Deli"],
+  ["8/26/2025 10:55","9","Bagels, Fruit, and Yogurt","Breakfast"],
+  ["8/28/2025 12:15","2","pizza, salad, cookies, and cream puffs from South of Chicago","Pizza"],
+  ["8/28/2025 13:23","47","subito sandwiches, salad and cookies","Sandwiches and Deli"],
+  ["8/28/2025 13:55","47","Subito!!! take some sandwiches home for the fam.... maybe take a whole salad?!?!","Sandwiches and Deli"],
+  ["8/29/2025 11:20","11","left over single serving bags of chips/pretzels!","Appetizers and Snacks"],
+  ["9/9/2025 9:05","47","breakfast casserole, byo yogurt parfait, vegan hash, muffins, fruit","Breakfast"],
+  ["9/9/2025 13:11","47","taco bar","Mexican"],
+  ["9/9/2025 14:25","9","Tons of Qboda","Mexican"],
+  ["9/10/2025 8:39","7","A couple bfast burritos, hash brown casserole, fruit, bacon, and parfaits","Breakfast"],
+  ["9/10/2025 9:03","47","eggs Benedict bar, potatoes, fruit, sweet potato hash","Breakfast"],
+  ["9/10/2025 12:31","10","Bagel sandwiches from Einstein Bagel","Sandwiches and Deli"],
+  ["9/10/2025 13:00","47","Watermelon salad, Rice, BBQ Pulled Pork, Grilled Chicken, Pulled Jackfruit, and dessert","Barbecue"],
+  ["9/10/2025 13:04","7","leftover District Tap apps!","Appetizers and Snacks"],
+  ["9/10/2025 16:12","47","charcuterie board and some dips!","Appetizers and Snacks"],
+  ["9/11/2025 9:10","47","Breakfast bites!","Breakfast"],
+  ["9/11/2025 13:18","7","Bibibop- low on proteins but lots of rice and toppings!","Asian"],
+  ["9/11/2025 13:53","47","Mediterranean yums!","Mediterranean"],
+  ["9/11/2025 13:57","47","Greenleaf smoothies in the fridge!!! grab one for the road","Other"],
+  ["9/12/2025 11:59","47","Fruit, veggies and ranch, assorted Miss Vickie's chips","Appetizers and Snacks"],
+  ["9/12/2025 13:19","23","Taco Bar from Condado","Mexican"],
+  ["9/15/2025 15:13","47","subito - sandwiches, wraps, salads","Sandwiches and Deli"],
+  ["9/16/2025 9:29","7","Metro Diner eggs, bacon, potatoes, fruit & biscuits","Breakfast"],
+  ["9/16/2025 17:13","9","Thunderdome Taco Bar","Mexican"],
+  ["9/17/2025 9:35","7","Sahm's catering - eggs, bagels, yogurt, fruit, coffee cake & juice","Breakfast"],
+  ["9/17/2025 10:04","47","parfaits, fruit, cin rolls, and bfast charcuterie","Breakfast"],
+  ["9/17/2025 11:57","9","Gyro bar","Mediterranean"],
+  ["9/17/2025 12:41","23","Taco/Nacho Bar","Mexican"],
+  ["9/17/2025 13:17","7","Team pitch in lots of random foods, dips, desert","Appetizers and Snacks"],
+  ["9/17/2025 13:21","47","Bibibop","Asian"],
+  ["9/17/2025 17:29","9","Red Robin Burger Bar","American"],
+  ["9/18/2025 11:51","9","Subito","Italian"],
+  ["9/18/2025 12:30","47","Jack's Donuts!","Desserts and Sweets"],
+  ["9/18/2025 13:24","7","Tazikis pita bar!","Mediterranean"],
+  ["9/18/2025 17:08","9","Pasta bar","Italian"],
+  ["9/23/2025 11:11","7","Panera- assorted breakfast items","Breakfast"],
+  ["9/23/2025 13:10","7","Bakersfield taco bar- very low on proteins","Mexican"],
+  ["9/23/2025 13:52","9","Free BIBIBOP on the 9th floor kitchen area","Asian"],
+  ["9/23/2025 15:12","7","street taco toppings and corn tortillas in the 7F social lounge","Mexican"],
+  ["9/24/2025 10:04","7","leftover breakfast from Mornings!","Breakfast"],
+  ["9/24/2025 10:31","9","Free breakfast in Indy Floor 9 Kitchen Area","Breakfast"],
+  ["9/24/2025 11:05","24","Breakfast sandwiches, bagels, and mixed fruit from Panera","Breakfast"],
+  ["9/24/2025 13:23","7","Bibibop- only tofu left for protein","Asian"],
+  ["9/24/2025 13:59","24","Papa Johns Pizza!","Pizza"],
+  ["9/25/2025 9:58","7","Mornings breakfast burritos!","Breakfast"],
+  ["9/25/2025 13:18","47","Yamallama sandwiches, salads, and cookies!","Sandwiches and Deli"],
+  ["9/25/2025 13:20","7","Subito!","Sandwiches and Deli"],
+  ["9/25/2025 13:57","7","Jimmy Johns!","Sandwiches and Deli"],
+  ["9/30/2025 14:36","7","Bibibop- small amount","Asian"],
+  ["10/1/2025 13:36","7","Small amount of Naf Naf pita bar- chicken shawarma and toppings","Mediterranean"],
+  ["10/1/2025 13:43","47","Taco/nacho bar!! (limited protein left)","Mexican"],
+  ["10/2/2025 13:30","10","Small amount of Jimmy Johns sandwiches","Sandwiches and Deli"],
+  ["10/2/2025 13:36","9","garden table - sandwiches, salad, fruit, dessert","Sandwiches and Deli"],
+  ["10/2/2025 13:49","9","Assortment of sandwiches and salad","Sandwiches and Deli"],
+  ["10/2/2025 14:27","47","Mini Cupcakes, Homemade Pop Tarts, and mini popcorn bags!","Desserts and Sweets"],
+  ["10/3/2025 13:12","47","condado taco bar","Mexican"],
+  ["10/7/2025 13:58","9","Little bit of Qdoba left!","Mexican"],
+  ["10/8/2025 12:30","9","Leftover goodies- cookies, cupcakes, veggies and fruit","Desserts and Sweets"],
+  ["10/9/2025 12:03","12","Panera Bagels/Pastries and some fruit","Breakfast"],
+  ["10/9/2025 13:31","7","A few sweetgreen bowls","Other"],
+  ["10/9/2025 13:42","7","Piada salads with protein options and assorted wraps","Italian"],
+  ["10/14/2025 14:59","47","Orange leaf froyo, cookies and Ben's soft pretzel bites!","Desserts and Sweets"],
+  ["10/14/2025 15:33","12","Apple Crisp","Desserts and Sweets"],
+  ["10/15/2025 11:18","11","Leftover Breakfast Burritos from Qdoba","Breakfast"],
+  ["10/21/2025 13:22","7","Tazikis pita bar with chicken, salad and toppings!","Mediterranean"],
+  ["10/22/2025 13:25","7","Subito salad, wraps, veggie sandos, ruffle chips and cupcakes","Sandwiches and Deli"],
+  ["10/23/2025 14:16","47","Bibibop - plenty of everything!","Asian"],
+  ["10/27/2025 9:50","9","Breakfast sandwiches and fruit from Panera","Breakfast"],
+  ["10/27/2025 13:11","9","Some taco bar left overs from Verde","Mexican"],
+  ["10/28/2025 10:15","9","Einstein bagels, fruit and muffins","Breakfast"],
+  ["10/28/2025 13:17","9","Subito!","Sandwiches and Deli"],
+  ["10/29/2025 10:03","9","McAlisters breakfast sandwiches and fruit","Breakfast"],
+  ["10/29/2025 12:11","12","Variety of kolaches from Kolache Factory","Breakfast"],
+  ["10/29/2025 12:25","9","Friendly brisket competition! Come try 3 different briskets","Barbecue"],
+  ["10/29/2025 13:22","7","naf naf- little bit left!","Mediterranean"],
+  ["10/29/2025 13:29","23","Cupcakes, cookies, and candy! Come and get it!","Desserts and Sweets"],
+  ["10/29/2025 13:33","9","Bibibop!","Asian"],
+  ["10/30/2025 13:02","10","Bazbeaux Pizza","Pizza"],
+  ["10/30/2025 13:03","12","Verde Taco Bar - Happy Quarter End!!!","Mexican"],
+  ["10/30/2025 13:27","1","Bibibop build your own bowl","Asian"],
+  ["10/30/2025 15:28","25","mochinut donuts & boba drinks","Desserts and Sweets"],
+  ["11/4/2025 14:37","7","Fajita fixings","Mexican"],
+  ["11/5/2025 11:19","12","Jacks Donuts","Desserts and Sweets"],
+  ["11/5/2025 14:11","12","Pot Belly Sandwiches","Sandwiches and Deli"],
+  ["11/5/2025 14:20","7","Naf Naf pita bar","Mediterranean"],
+  ["11/6/2025 11:21","9","Leftover breakfast- mini quiches, bacon, eggs and potatoes","Breakfast"],
+  ["11/6/2025 14:43","47","Sweetgreen bowls & 1 Turkey Tom JJ box","Sandwiches and Deli"],
+  ["11/11/2025 12:03","1","BLTs, fruit, hash browns, bagels, etc","Breakfast"],
+  ["11/11/2025 13:23","47","CAVA - build your own bowl or wraps available","Mediterranean"],
+  ["11/12/2025 13:58","24","Donatos Pizza","Pizza"],
+  ["11/12/2025 14:12","47","Garden table- sammies and salads","Sandwiches and Deli"],
+  ["11/13/2025 14:13","47","taco bar","Mexican"],
+  ["11/17/2025 13:13","9","Jalebi (from Guruji foods)","Desserts and Sweets"],
+  ["11/17/2025 13:57","9","Salsa Verde catering - fajitas, flautas, chips, salsa","Mexican"],
+  ["11/18/2025 13:34","47","leftover charcuterie boards","Appetizers and Snacks"],
+  ["11/18/2025 14:29","9","Bakersfield!","Mexican"],
+  ["11/18/2025 14:37","7","Subito","Italian"],
+  ["11/19/2025 16:45","1","Assortment of appetizers","Appetizers and Snacks"],
+  ["11/20/2025 11:07","7","Einstein bagel sandwich boxes!","Sandwiches and Deli"],
+  ["11/20/2025 12:23","47","Leftover veggies, fruit, pinwheels","Appetizers and Snacks"],
+  ["11/20/2025 14:12","1","a few jersey mikes subs/chips","Sandwiches and Deli"],
+  ["11/20/2025 14:16","7","Casa Santa taco bar","Mexican"],
+  ["11/20/2025 18:03","9","Snacks of all sorts","Appetizers and Snacks"],
+  ["12/2/2025 12:52","47","Pizza!! Sausage, pepperoni and cheese","Pizza"],
+  ["12/2/2025 14:39","47","District Tap apps!","Appetizers and Snacks"],
+  ["12/2/2025 17:16","9","Assorted Appetizers & Mocktails! (Crab Cake Bites, Beef Tenderloin Sliders, Goat Cheese Torte, Veggie Platter, Shrimp Cocktail, Mini Chicken taco bites)","Appetizers and Snacks"],
+  ["12/3/2025 11:25","47","Panera bagels and fruit","Breakfast"],
+  ["12/3/2025 15:43","9","charcuterie, cheese, veggies, sugar cookies. Enjoy!","Appetizers and Snacks"],
+  ["12/4/2025 14:18","11","Insomnia Cookies (Vegan/GF Available)","Desserts and Sweets"],
+  ["12/4/2025 14:36","9","bakersfield taco bar","Mexican"],
+  ["12/4/2025 16:50","1","Leftover district tap!! Come grab some or take home a lot of leftovers!","Appetizers and Snacks"],
+  ["12/9/2025 12:36","23","Panera some breakfast sandwiches","Breakfast"],
+  ["12/9/2025 14:15","9","Subito!","Sandwiches and Deli"],
+  ["12/9/2025 14:44","1","Sweetgreen","American"],
+  ["12/10/2025 11:17","23","Graze Craze","Appetizers and Snacks"],
+  ["12/16/2025 14:33","9","Jimmy Johns subs and Pita Bar","Sandwiches and Deli"],
+  ["12/17/2025 13:11","7","Leftover Pancakes, Sausage Links, French Toast, Bacon, Scrambled Eggs, and Fruit from Mornings","Breakfast"],
+  ["12/17/2025 14:14","9","Tzatziki's","Mediterranean"],
+  ["12/17/2025 15:05","47","BIBIBOP and 2 halal subito sandwiches","Asian"],
+  ["12/18/2025 12:19","24","Tziki Pita Bar","Mediterranean"],
+  ["12/18/2025 15:25","24","Bibibop - noodles, beef, chicken, veggies, cheese","Asian"],
+  ["12/19/2025 14:21","7","leftover snacks/appetizers","Appetizers and Snacks"],
+  ["1/8/2026 10:47","47","Leftover Breakfast on 47 - Pita Bar","Breakfast"],
+  ["1/8/2026 14:46","47","Leftover Lunch on 47 - Pita Bar; proteins, salads, and sides!!","Mediterranean"],
+  ["1/13/2026 14:00","47","Pound cakes and pan dulce","Desserts and Sweets"],
+  ["1/14/2026 14:36","7","Leftovers from pitch in- soft pretzel bites, sushi, breakfast bites, puppy chow, chocolates and homemade cookies!","Appetizers and Snacks"],
+  ["1/14/2026 14:43","12","South of Chicago Pasta and Salad","Italian"],
+  ["1/14/2026 14:59","1","Hummus Republic","Mediterranean"],
+  ["1/15/2026 12:34","23","Assorted donuts from Parlor","Desserts and Sweets"],
+  ["1/15/2026 12:49","7","Fruit tray, veggie tray, dips, caprese skewers and cheese","Appetizers and Snacks"],
+  ["1/20/2026 10:05","7","Breakfast burritos, hash browns, parfaits, and fruit!","Breakfast"],
+  ["1/20/2026 14:28","23","Taco Bar","Mexican"],
+  ["1/20/2026 15:34","7","leftover tazikis. no protein, but pita, grilled veggies, potatoes, salad, chips, etc","Mediterranean"],
+  ["1/21/2026 10:46","7","Mornings breakfast","Breakfast"],
+  ["1/21/2026 13:18","47","Parlor Donuts","Desserts and Sweets"],
+  ["1/21/2026 14:08","10","Taziki's pita, salad, sides, pasta, hummus, more","Mediterranean"],
+  ["1/22/2026 12:13","12","Breakfast!!","Breakfast"],
+  ["1/22/2026 13:03","47","Indy Fresh Pasta bar- salad, pasta, sauces, some chicken and meatballs, bread and brownies!","Italian"],
+  ["1/22/2026 13:07","9","Leftover Bibibop","Asian"],
+  ["1/23/2026 14:07","7","Patachou assorted breads, fruit and granola","Breakfast"],
+  ["1/23/2026 14:48","9","Harry and Izzy's- filet sliders, Mac n cheese, salad and shrimp cocktail","American"],
+  ["1/27/2026 13:05","7","Small amount of chick fil a breakfast bites and fruit","Breakfast"],
+  ["1/27/2026 15:21","7","Some bibibop!","Asian"],
+  ["1/28/2026 11:46","7","3 bagels with cream cheese, hash brown bites and fruit","Breakfast"],
+  ["1/28/2026 14:59","7","Subito- sandwiches and salad","Sandwiches and Deli"],
+  ["1/29/2026 14:23","7","Taco bar!","Mexican"],
+  ["2/3/2026 14:59","11","Mediterranean","Mediterranean"],
+  ["2/9/2026 14:42","7","Qdoba","Mexican"],
+  ["2/10/2026 13:37","23","Clancy's - Burgers, Fries and Chicken","American"],
+  ["2/10/2026 13:43","47","Pizza, GF Pizza, Breadsticks, Salad, Pasta Salad, and sweets!","Pizza"],
+  ["2/10/2026 15:52","47","Free salad. Delicious fresh salad.","Other"],
+  ["2/11/2026 10:29","47","dessert bites (eclairs, cream puffs and cookies)","Desserts and Sweets"],
+  ["2/11/2026 13:34","47","Vegetarian pasta salad","Italian"],
+  ["2/11/2026 14:06","9","Lots of Valentine's Day desserts! Please come eat them :)","Desserts and Sweets"],
+  ["2/12/2026 13:50","23","Jimmy Johns sandwiches, chips and dessert","Sandwiches and Deli"],
+  ["2/16/2026 14:10","1","Limited Panera- some bagels, juice and coffee","Breakfast"],
+  ["2/17/2026 11:57","47","Variety of Pan Dulce from Mama Ines","Mexican"],
+  ["2/18/2026 14:26","47","Assorted Jimmy Johns sandwiches","Sandwiches and Deli"],
+  ["2/24/2026 14:47","47","Flavor 3.0 Samples of Food from local vendors","Other"],
+  ["2/25/2026 15:04","1","NafNaf Mediterranean catering","Mediterranean"],
+  ["2/25/2026 15:06","47","chips, queso, some meat","Mexican"],
+  ["2/26/2026 13:45","9","Hotbox - a little bit of pizza, breadsticks and salad!","Pizza"],
+  ["3/2/2026 14:43","7","Terra Gaucha","Barbecue"],
+  ["3/3/2026 14:00","9","Hotbox Pizza & breadsticks","Pizza"],
+  ["3/4/2026 12:36","47","Breakfast items from Wild Eggs & Parlor doughnuts","Breakfast"],
+  ["3/4/2026 14:17","7","BIBIBOP - Rice, meats, veggies, cookies","Asian"],
+  ["3/4/2026 14:55","7","Large bowl of pasta salad with protein","Italian"],
+  ["3/4/2026 15:00","47","Mediterranean - chicken, salmon, rice, salad, dessert","Mediterranean"],
+  ["3/4/2026 15:49","1","Supreme Pizza","Pizza"],
+  ["3/5/2026 16:47","9","Red velvet cake (Birthday cake)","Desserts and Sweets"],
+  ["3/10/2026 10:24","9","light breakfast","Breakfast"],
+  ["3/10/2026 12:55","9","Bakersfield tacos, chips & guac","Mexican"],
+  ["3/11/2026 13:03","1","Fresh Market - Sandwiches, salad, pasta salad, cookies, and GF Cake","Sandwiches and Deli"],
+  ["3/11/2026 13:05","9","tacos bar, churros","Mexican"],
+  ["3/12/2026 13:19","9","Bibibop","Asian"],
+  ["3/12/2026 14:08","9","Sandwiches, chips and salad","Sandwiches and Deli"],
+  ["3/17/2026 13:40","11","Naff Naff (Mediterranean Food)","Mediterranean"],
+  ["3/18/2026 13:07","9","Pizza & Salad from South of Chicago","Pizza"],
+  ["3/24/2026 13:37","7","Tropical smoothie cafe: Smoothies & Wraps!","Sandwiches and Deli"],
+  ["3/25/2026 13:58","9","Qdoba","Mexican"],
+  ["4/1/2026 10:42","9","breakfast burritos, fruit, and yogurt","Breakfast"],
+  ["4/1/2026 14:00","11","Piada pasta, salads, wraps","Italian"],
+  ["4/2/2026 12:49","1","Subito - sandwiches and salads","Sandwiches and Deli"],
+  ["4/2/2026 14:14","7","Piada- pasta, some protein, some salad","Italian"],
+  ["4/7/2026 14:19","9","Sweets available at 9th floor social lounge","Desserts and Sweets"],
+  ["4/8/2026 14:27","9","Gluten-Free Poeta sandwiches, Caprese Sandwiches and Scottsdale Salad","Sandwiches and Deli"],
+  ["4/8/2026 15:40","9","Fresh Cut Fruit Salad","Other"],
+  ["4/9/2026 12:12","9","Panera - Bagels, pastries and fruit","Breakfast"],
+  ["4/14/2026 13:15","9","2 Taziki meals - 1 chicken, 1 falafel","Mediterranean"],
+  ["4/15/2026 12:32","9","Hotbox pizza and salad!","Pizza"],
+  ["4/15/2026 13:31","47","Verde taco bar!","Mexican"],
+  ["4/16/2026 12:18","9","Panera - sandwiches, mac-n-cheese, chips, cookies and salad","Sandwiches and Deli"],
+  ["4/22/2026 10:57","47","Kolaches!","Breakfast"],
+  ["4/22/2026 11:15","47","Parlor Donuts","Desserts and Sweets"],
+  ["4/23/2026 12:14","9","Qdoba","Mexican"],
+  ["4/23/2026 12:17","10","Hotbox Pizza & Breadsticks","Pizza"],
+  ["4/23/2026 14:00","1","leftover bazbeaux pizza on barista bar counter","Pizza"],
+  ["4/27/2026 12:44","9","Leftover Panera Bfast items","Breakfast"],
+  ["4/28/2026 10:34","47","Breakfast charcuterie","Breakfast"],
+  ["4/28/2026 13:30","7","City BBQ. Pulled chicken, green beans, Mac n cheese, potato salad, cookies","Barbecue"],
+  ["4/29/2026 10:09","7","leftover breakfast burritos, hash browns, fruit, parfaits","Breakfast"],
+  ["4/30/2026 10:04","7","mornings. eggs, bacon, sausage, potatoes, fruit, bread","Breakfast"],
+  ["4/30/2026 11:08","7","Salesforce sugar cookies","Desserts and Sweets"],
+  ["4/30/2026 13:14","7","leftover tazikis. lots left! bring a plate and to go container","Mediterranean"],
+  ["4/30/2026 13:47","9","piada","Italian"],
+  ["5/5/2026 10:27","23","breakfast foods - bacon, sausage, potatoes, parfaits, fruit, toast","Breakfast"],
+  ["5/5/2026 13:21","11","Chipotle - Taco Bar","Mexican"],
+];
+
+// Parse into objects
+const data = RAW.map(([dateStr, floor, offering, category]) => {
+  const dt = new Date(dateStr);
+  return { dateStr, floor: +floor, offering, category, dt };
+});
+
+const CAT_META = {
+  "Breakfast":           { emoji: "🍳", color: "#f59e0b" },
+  "Mexican":             { emoji: "🌮", color: "#ef4444" },
+  "Sandwiches and Deli": { emoji: "🥪", color: "#10b981" },
+  "Mediterranean":       { emoji: "🥙", color: "#3b82f6" },
+  "Italian":             { emoji: "🍝", color: "#8b5cf6" },
+  "Asian":               { emoji: "🍜", color: "#ec4899" },
+  "Pizza":               { emoji: "🍕", color: "#f97316" },
+  "Appetizers and Snacks":{ emoji: "🍿", color: "#06b6d4" },
+  "Desserts and Sweets": { emoji: "🍰", color: "#a855f7" },
+  "American":            { emoji: "🍔", color: "#64748b" },
+  "Barbecue":            { emoji: "🥩", color: "#dc2626" },
+  "Other":               { emoji: "✨", color: "#475569" },
+};
+
+const CATEGORIES = Object.keys(CAT_META);
+const FLOORS = [...new Set(data.map(d => d.floor))].sort((a,b)=>a-b);
+const MONTHS = [...new Set(data.map(d => {
+  return `${d.dt.getFullYear()}-${String(d.dt.getMonth()+1).padStart(2,'0')}`;
+}))].sort();
+const MONTH_LABELS = MONTHS.map(m => {
+  const [y, mo] = m.split('-');
+  return new Date(+y, +mo-1).toLocaleDateString('en-US',{month:'short', year:'2-digit'});
+});
+
+const TIME_SLOTS = [
+  { label: "🌅 Morning (7–11am)", key: "morning", test: h => h >= 7 && h < 11 },
+  { label: "🍽 Lunch (11am–2pm)", key: "lunch",   test: h => h >= 11 && h < 14 },
+  { label: "☀️ Afternoon (2–6pm)", key: "afternoon", test: h => h >= 14 && h < 18 },
+  { label: "🌙 Evening (6pm+)", key: "evening", test: h => h >= 18 },
+];
+
+// State
+let selCats = new Set();
+let selFloors = new Set();
+let selTimes = new Set();
+let selMonths = new Set();
+let searchQ = '';
+
+function getFiltered() {
+  return data.filter(d => {
+    if (selCats.size && !selCats.has(d.category)) return false;
+    if (selFloors.size && !selFloors.has(d.floor)) return false;
+    if (selTimes.size) {
+      const h = d.dt.getHours();
+      const match = [...selTimes].some(k => TIME_SLOTS.find(t=>t.key===k).test(h));
+      if (!match) return false;
+    }
+    if (selMonths.size) {
+      const m = `${d.dt.getFullYear()}-${String(d.dt.getMonth()+1).padStart(2,'0')}`;
+      if (!selMonths.has(m)) return false;
+    }
+    if (searchQ) {
+      const q = searchQ.toLowerCase();
+      if (!d.offering.toLowerCase().includes(q) && !d.category.toLowerCase().includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+function buildChips() {
+  // Categories
+  const cc = document.getElementById('cat-chips');
+  cc.innerHTML = '';
+  CATEGORIES.forEach(cat => {
+    const m = CAT_META[cat];
+    const el = document.createElement('div');
+    el.className = 'chip' + (selCats.has(cat) ? ' active' : '');
+    el.textContent = `${m.emoji} ${cat}`;
+    el.style.setProperty('--cat-color', m.color);
+    if (selCats.has(cat)) el.style.background = m.color;
+    el.onclick = () => { toggle(selCats, cat); render(); };
+    cc.appendChild(el);
+  });
+
+  // Floors
+  const fc = document.getElementById('floor-chips');
+  fc.innerHTML = '';
+  FLOORS.forEach(f => {
+    const el = document.createElement('div');
+    el.className = 'chip floor-chip' + (selFloors.has(f) ? ' active' : '');
+    el.textContent = `Floor ${f}`;
+    el.onclick = () => { toggle(selFloors, f); render(); };
+    fc.appendChild(el);
+  });
+
+  // Times
+  const tc = document.getElementById('time-chips');
+  tc.innerHTML = '';
+  TIME_SLOTS.forEach(ts => {
+    const el = document.createElement('div');
+    el.className = 'chip' + (selTimes.has(ts.key) ? ' active' : '');
+    el.textContent = ts.label;
+    el.onclick = () => { toggle(selTimes, ts.key); render(); };
+    tc.appendChild(el);
+  });
+
+  // Months
+  const mc = document.getElementById('month-chips');
+  mc.innerHTML = '';
+  MONTHS.forEach((m, i) => {
+    const el = document.createElement('div');
+    el.className = 'chip' + (selMonths.has(m) ? ' active' : '');
+    el.textContent = MONTH_LABELS[i];
+    el.onclick = () => { toggle(selMonths, m); render(); };
+    mc.appendChild(el);
+  });
+}
+
+function toggle(set, val) {
+  if (set.has(val)) set.delete(val); else set.add(val);
+}
+
+function clearAll() {
+  selCats.clear(); selFloors.clear(); selTimes.clear(); selMonths.clear();
+  searchQ = ''; document.getElementById('search').value = '';
+  render();
+}
+
+let catChart, floorChart, timeChart;
+
+function render() {
+  buildChips();
+  const filtered = getFiltered();
+  renderStats(filtered);
+  renderFeed(filtered);
+  renderCharts(filtered);
+}
+
+function renderStats(filtered) {
+  const total = filtered.length;
+  const catCounts = {};
+  const floorCounts = {};
+  filtered.forEach(d => {
+    catCounts[d.category] = (catCounts[d.category]||0)+1;
+    floorCounts[d.floor] = (floorCounts[d.floor]||0)+1;
+  });
+  const topCat = Object.entries(catCounts).sort((a,b)=>b[1]-a[1])[0];
+  const topFloor = Object.entries(floorCounts).sort((a,b)=>b[1]-a[1])[0];
+  const uniqueFloors = Object.keys(floorCounts).length;
+  const lunches = filtered.filter(d => { const h = d.dt.getHours(); return h >= 11 && h < 14; }).length;
+
+  document.getElementById('stats').innerHTML = `
+    <div class="stat-card"><div class="emoji">🍽</div><div class="num">${total}</div><div class="label">Total Events</div></div>
+    <div class="stat-card"><div class="emoji">${topCat ? CAT_META[topCat[0]]?.emoji||'🍴' : '🍴'}</div><div class="num">${topCat ? topCat[1] : 0}</div><div class="label">Most: ${topCat ? topCat[0] : '—'}</div></div>
+    <div class="stat-card"><div class="emoji">🏢</div><div class="num">${topFloor ? topFloor[0] : '—'}</div><div class="label">Busiest Floor (${topFloor ? topFloor[1]+' events' : ''})</div></div>
+    <div class="stat-card"><div class="emoji">🌞</div><div class="num">${lunches}</div><div class="label">Lunch Drops</div></div>
+    <div class="stat-card"><div class="emoji">📍</div><div class="num">${uniqueFloors}</div><div class="label">Active Floors</div></div>
+  `;
+}
+
+function renderFeed(filtered) {
+  const sortVal = document.getElementById('sort-select').value;
+  const sorted = [...filtered].sort((a,b) => {
+    if (sortVal === 'newest') return b.dt - a.dt;
+    if (sortVal === 'oldest') return a.dt - b.dt;
+    if (sortVal === 'floor') return a.floor - b.floor;
+    if (sortVal === 'category') return a.category.localeCompare(b.category);
+    return 0;
+  });
+
+  document.getElementById('result-count').textContent = `${sorted.length} result${sorted.length!==1?'s':''}`;
+
+  const feed = document.getElementById('feed');
+  const noRes = document.getElementById('no-results');
+
+  if (sorted.length === 0) {
+    feed.innerHTML = '';
+    noRes.style.display = 'block';
+    return;
+  }
+  noRes.style.display = 'none';
+
+  feed.innerHTML = sorted.map(d => {
+    const m = CAT_META[d.category] || { emoji:'🍴', color:'#666' };
+    const dateStr = d.dt.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
+    const timeStr = d.dt.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
+    return `
+      <div class="food-card">
+        <div class="top">
+          <span class="cat-badge" style="background:${m.color}22;color:${m.color};border:1px solid ${m.color}44">${m.emoji} ${d.category}</span>
+          <span class="floor-badge">Floor ${d.floor}</span>
+        </div>
+        <div class="offering">${escHtml(d.offering)}</div>
+        <div class="meta">${dateStr} · ${timeStr}</div>
+      </div>
+    `;
+  }).join('');
+}
+
+function renderCharts(filtered) {
+  // Category chart
+  const catCounts = {};
+  CATEGORIES.forEach(c => catCounts[c] = 0);
+  filtered.forEach(d => { if(catCounts[d.category]!==undefined) catCounts[d.category]++; });
+  const catLabels = CATEGORIES.filter(c => catCounts[c]>0);
+  const catVals = catLabels.map(c => catCounts[c]);
+  const catColors = catLabels.map(c => CAT_META[c].color);
+
+  if (catChart) catChart.destroy();
+  catChart = new Chart(document.getElementById('catChart'), {
+    type: 'doughnut',
+    data: { labels: catLabels.map(c=>`${CAT_META[c].emoji} ${c}`), datasets: [{ data: catVals, backgroundColor: catColors, borderColor: '#0f0f1a', borderWidth: 2 }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right', labels: { color: '#eaeaea', font: { size: 11 }, boxWidth: 14, padding: 8 } } } }
+  });
+
+  // Floor chart
+  const floorCounts = {};
+  FLOORS.forEach(f => floorCounts[f] = 0);
+  filtered.forEach(d => { if(floorCounts[d.floor]!==undefined) floorCounts[d.floor]++; });
+  if (floorChart) floorChart.destroy();
+  floorChart = new Chart(document.getElementById('floorChart'), {
+    type: 'bar',
+    data: {
+      labels: FLOORS.map(f=>`Fl ${f}`),
+      datasets: [{ data: FLOORS.map(f=>floorCounts[f]), backgroundColor: '#e94560cc', borderRadius: 6, borderSkipped: false }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color: '#888', font:{size:11} }, grid: { color: 'rgba(255,255,255,0.04)' } },
+        y: { ticks: { color: '#888', font:{size:11} }, grid: { color: 'rgba(255,255,255,0.08)' } }
+      }
+    }
+  });
+
+  // Time chart - events per month
+  const monthCounts = {};
+  MONTHS.forEach(m => monthCounts[m] = 0);
+  filtered.forEach(d => {
+    const m = `${d.dt.getFullYear()}-${String(d.dt.getMonth()+1).padStart(2,'0')}`;
+    if(monthCounts[m]!==undefined) monthCounts[m]++;
+  });
+  if (timeChart) timeChart.destroy();
+  timeChart = new Chart(document.getElementById('timeChart'), {
+    type: 'line',
+    data: {
+      labels: MONTH_LABELS,
+      datasets: [{
+        data: MONTHS.map(m=>monthCounts[m]),
+        borderColor: '#e94560',
+        backgroundColor: 'rgba(233,69,96,0.15)',
+        fill: true,
+        tension: 0.4,
+        pointBackgroundColor: '#e94560',
+        pointRadius: 4,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color: '#888', font:{size:11} }, grid: { color: 'rgba(255,255,255,0.04)' } },
+        y: { ticks: { color: '#888', font:{size:11} }, grid: { color: 'rgba(255,255,255,0.08)' }, beginAtZero: true }
+      }
+    }
+  });
+}
+
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+document.getElementById('search').addEventListener('input', e => {
+  searchQ = e.target.value.trim();
+  render();
+});
+
+function renderBestDays() {
+  const DAYS = ['Monday','Tuesday','Wednesday','Thursday','Friday'];
+  const counts = {Monday:0,Tuesday:0,Wednesday:0,Thursday:0,Friday:0};
+  const catsByDay = {Monday:{},Tuesday:{},Wednesday:{},Thursday:{},Friday:{}};
+
+  data.forEach(d => {
+    const dow = d.dt.getDay(); // 0=Sun
+    const name = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][dow];
+    if (counts[name] !== undefined) {
+      counts[name]++;
+      catsByDay[name][d.category] = (catsByDay[name][d.category]||0)+1;
+    }
+  });
+
+  const max = Math.max(...Object.values(counts));
+  const ranked = DAYS.slice().sort((a,b)=>counts[b]-counts[a]);
+  const best = ranked[0];
+  const worst = ranked[ranked.length-1];
+
+  // Color gradient: top day = accent, bottom = muted
+  const palette = ['#e94560','#e05a40','#c97030','#a08030','#6a8c5c'];
+
+  const container = document.getElementById('day-bars');
+  container.innerHTML = DAYS.map((day, i) => {
+    const rank = ranked.indexOf(day);
+    const pct = max > 0 ? (counts[day] / max) * 100 : 0;
+    const color = palette[rank];
+    const crown = rank === 0 ? '👑' : rank === 1 ? '🥈' : rank === 2 ? '🥉' : '';
+    return `
+      <div class="day-bar-wrap" title="${day}: ${counts[day]} food events">
+        <div class="day-crown">${crown}</div>
+        <div class="day-bar-track">
+          <div class="day-bar-fill" style="height:${pct}%;background:${color}cc;"></div>
+        </div>
+        <div class="day-name">${day.slice(0,3)}</div>
+        <div class="day-count">${counts[day]} drops</div>
+      </div>
+    `;
+  }).join('');
+
+  // Top category on the best day
+  const topCatOnBest = Object.entries(catsByDay[best]).sort((a,b)=>b[1]-a[1])[0];
+  const bestMeta = topCatOnBest ? CAT_META[topCatOnBest[0]] : null;
+  const avgPerDay = (data.length / 5 / (MONTHS.length / 12 * 52 / 5)).toFixed(1);
+
+  document.getElementById('day-insight').innerHTML =
+    `<strong>${best}s are the best day</strong> with <strong>${counts[best]} free food events</strong> — ` +
+    `nearly ${(counts[best]/counts[worst]).toFixed(1)}× more than ${worst}s (${counts[worst]} events). ` +
+    (topCatOnBest ? `${bestMeta?.emoji||''} <strong>${topCatOnBest[0]}</strong> is the most common ${best} offering. ` : '') +
+    `Tuesday and Wednesday are consistently strong too — your best bet is <strong>mid-week</strong>.`;
+}
+
+renderBestDays();
+render();
+</script>
+</body>
+</html>
